@@ -1,8 +1,10 @@
-#include "device_info_helpers.h"
+#include "helpers/network_selector.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+
+#include "models/scored_network_candidate.h"
 
 namespace xue_hua_device_info {
 
@@ -25,7 +27,6 @@ std::string ToLowerCopy(std::string value) {
 
 bool DescriptionSuggestsVirtual(const std::string& description_utf8) {
   const std::string lower = ToLowerCopy(description_utf8);
-  // Common Windows virtual/tunnel adapters (Hyper-V, VPN, WSL, Docker, etc.).
   static const char* kHints[] = {
       "virtual", "hyper-v", "vethernet", "vpn", "tap-", "tun", "wsl",
       "docker",  "npcap",   "loopback",  "teredo", "isatap", "6to4",
@@ -41,36 +42,6 @@ bool DescriptionSuggestsVirtual(const std::string& description_utf8) {
 
 }  // namespace
 
-std::string Trim(const std::string& value) {
-  size_t start = 0;
-  while (start < value.size() &&
-         (value[start] == ' ' || value[start] == '\t' || value[start] == '\n' ||
-          value[start] == '\r')) {
-    ++start;
-  }
-  size_t end = value.size();
-  while (end > start && (value[end - 1] == ' ' || value[end - 1] == '\t' ||
-                         value[end - 1] == '\n' || value[end - 1] == '\r')) {
-    --end;
-  }
-  return value.substr(start, end - start);
-}
-
-std::string SanitizeHardwareString(std::string value) {
-  value = Trim(value);
-  if (value.empty()) {
-    return {};
-  }
-  const std::string lower = ToLowerCopy(value);
-  if (lower == "none" || lower == "default string" ||
-      lower == "to be filled by o.e.m." || lower == "system serial number" ||
-      lower == "o.e.m." || lower == "oem" || lower == "system product name" ||
-      lower == "system manufacturer") {
-    return {};
-  }
-  return value;
-}
-
 bool IsLinkLocalIpv4(const std::string& ipv4) {
   return ipv4.rfind("169.254.", 0) == 0;
 }
@@ -80,10 +51,7 @@ bool IsLoopbackIpv4(const std::string& ipv4) {
 }
 
 bool IsProxyFakeIpv4(const std::string& ipv4) {
-  if (ipv4.rfind("198.18.", 0) == 0 || ipv4.rfind("198.19.", 0) == 0) {
-    return true;
-  }
-  return false;
+  return ipv4.rfind("198.18.", 0) == 0 || ipv4.rfind("198.19.", 0) == 0;
 }
 
 bool IsUsableIpv4(const std::string& ipv4) {
@@ -146,24 +114,12 @@ std::string FormatMac(const unsigned char* bytes, size_t length) {
   return mac;
 }
 
-std::string StorageTypeFromSeekPenalty(bool query_ok,
-                                       bool incurs_seek_penalty) {
-  if (!query_ok) {
-    return {};
-  }
-  return incurs_seek_penalty ? "hdd" : "ssd";
-}
-
 NetworkSelection SelectNetwork(const std::vector<NetworkCandidate>& candidates,
                                unsigned long best_if_index) {
   NetworkSelection none;
   none.type = "none";
 
-  struct Scored {
-    const NetworkCandidate* c = nullptr;
-    int tier = 100;
-  };
-  std::vector<Scored> scored;
+  std::vector<ScoredNetworkCandidate> scored;
   scored.reserve(candidates.size());
 
   bool any_up = false;
@@ -193,7 +149,7 @@ NetworkSelection SelectNetwork(const std::vector<NetworkCandidate>& candidates,
     } else {
       tier = 40;
     }
-    scored.push_back(Scored{&c, tier});
+    scored.push_back(ScoredNetworkCandidate{&c, tier});
   }
 
   if (scored.empty()) {
@@ -201,15 +157,16 @@ NetworkSelection SelectNetwork(const std::vector<NetworkCandidate>& candidates,
     return none;
   }
 
-  std::stable_sort(scored.begin(), scored.end(),
-                   [](const Scored& a, const Scored& b) {
-                     if (a.tier != b.tier) {
-                       return a.tier < b.tier;
-                     }
-                     return a.c->ipv4_metric < b.c->ipv4_metric;
-                   });
+  std::stable_sort(
+      scored.begin(), scored.end(),
+      [](const ScoredNetworkCandidate& a, const ScoredNetworkCandidate& b) {
+        if (a.tier != b.tier) {
+          return a.tier < b.tier;
+        }
+        return a.candidate->ipv4_metric < b.candidate->ipv4_metric;
+      });
 
-  const NetworkCandidate& best = *scored.front().c;
+  const NetworkCandidate& best = *scored.front().candidate;
   const auto kind = ClassifyAdapter(best.if_type, best.description);
   NetworkSelection selection;
   selection.found = true;

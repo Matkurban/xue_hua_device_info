@@ -16,7 +16,28 @@ list(APPEND PLUGIN_SOURCES
   "messages.g.cc"
   "messages.g.h"
   "xue_hua_device_info_plugin.cc"
-  "device_info_helpers.cc"
+  "models/battery_reading.h"
+  "models/interface_kind.h"
+  "models/network_candidate.h"
+  "models/network_selection.h"
+  "helpers/sysfs_reader.cc"
+  "helpers/sysfs_reader.h"
+  "helpers/battery_reader.cc"
+  "helpers/battery_reader.h"
+  "helpers/network_selector.cc"
+  "helpers/network_selector.h"
+  "helpers/storage_resolver.cc"
+  "helpers/storage_resolver.h"
+  "collectors/device_info_collector.cc"
+  "collectors/device_info_collector.h"
+  "collectors/battery_info_collector.cc"
+  "collectors/battery_info_collector.h"
+  "collectors/network_info_collector.cc"
+  "collectors/network_info_collector.h"
+  "collectors/storage_info_collector.cc"
+  "collectors/storage_info_collector.h"
+  "collectors/display_info_collector.cc"
+  "collectors/display_info_collector.h"
 )
 
 set_source_files_properties(
@@ -46,8 +67,9 @@ target_compile_options(${PLUGIN_NAME} PRIVATE -Wall -Wextra -Werror)
 
 # Source include directories and library dependencies. Add any plugin-specific
 # dependencies here.
-target_include_directories(${PLUGIN_NAME} INTERFACE
-  "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories(${PLUGIN_NAME}
+  INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include"
+  PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(${PLUGIN_NAME} PRIVATE flutter)
 target_link_libraries(${PLUGIN_NAME} PRIVATE PkgConfig::GTK)
 

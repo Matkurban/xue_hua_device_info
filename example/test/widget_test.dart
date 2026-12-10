@@ -86,86 +86,62 @@ class _TestHostApi extends XueHuaDeviceInfoHostApi {
   }
 }
 
-Future<void> _scrollToWidget(
-  WidgetTester tester,
-  Key key, {
-  double delta = 300,
-}) async {
-  final listScrollable = find.descendant(
-    of: find.byType(ListView),
-    matching: find.byType(Scrollable),
-  ).first;
-  await tester.scrollUntilVisible(
-    find.byKey(key),
-    delta,
-    scrollable: listScrollable,
-  );
-  await tester.pumpAndSettle();
-}
-
 void main() {
   tearDown(() {
     XueHuaDeviceInfo.setHostApiForTesting(null);
   });
 
-  testWidgets('Example dashboard displays all 5 titled sections and supports independent refresh', (
+  testWidgets('Example app switches across all 5 modules and refreshes independently', (
     WidgetTester tester,
   ) async {
     final fakeApi = _TestHostApi();
     XueHuaDeviceInfo.setHostApiForTesting(fakeApi);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(const DeviceInfoExampleApp());
     await tester.pumpAndSettle();
 
+    // Initial branch: Device
     expect(fakeApi.deviceCalls, 1);
-    expect(fakeApi.batteryCalls, 1);
-    expect(fakeApi.networkCalls, 1);
-    expect(fakeApi.storageCalls, 1);
-    expect(fakeApi.displayCalls, 1);
-    expect(find.text('已加载 5 / 5 模块'), findsOneWidget);
+    expect(find.byKey(const Key('device_page_title')), findsOneWidget);
+    expect(find.byKey(const Key('device_page_content')), findsOneWidget);
+    expect(find.text('DevMac'), findsOneWidget);
 
-    // Top 3 cards + content
-    expect(find.byKey(const Key('device_section_title')), findsOneWidget);
-    expect(find.byKey(const Key('device_section_content')), findsOneWidget);
-    expect(find.text('Apple MacBookPro'), findsOneWidget);
-
-    await _scrollToWidget(tester, const Key('battery_section_content'));
-    expect(find.byKey(const Key('battery_section_title')), findsOneWidget);
-    expect(find.text('92.0%'), findsNWidgets(2));
-
-    await _scrollToWidget(tester, const Key('network_section_content'));
-    expect(find.byKey(const Key('network_section_title')), findsOneWidget);
-    expect(find.text('192.168.1.8'), findsOneWidget);
-
-    await _scrollToWidget(tester, const Key('storage_section_content'));
-    expect(find.byKey(const Key('storage_section_title')), findsOneWidget);
-    expect(find.text('ssd'), findsOneWidget);
-
-    await _scrollToWidget(tester, const Key('display_section_content'));
-    expect(find.byKey(const Key('display_section_title')), findsOneWidget);
-    expect(find.text('2560x1600 px'), findsOneWidget);
-
-    // Independent refresh of battery only should NOT invoke the other 4 APIs.
-    fakeApi.resetCounts();
-    await _scrollToWidget(
-      tester,
-      const Key('battery_section_fetch_button'),
-      delta: -300,
-    );
-    await tester.tap(find.byKey(const Key('battery_section_fetch_button')));
+    // Switch to Battery
+    await tester.tap(find.text('电池').first);
     await tester.pumpAndSettle();
+    expect(fakeApi.batteryCalls, 1);
+    expect(find.byKey(const Key('battery_page_title')), findsOneWidget);
+    expect(find.text('92.0%'), findsOneWidget);
 
+    // Independent refresh of Battery only
+    fakeApi.resetCounts();
+    await tester.tap(find.byKey(const Key('battery_page_refresh_button')));
+    await tester.pumpAndSettle();
     expect(fakeApi.batteryCalls, 1);
     expect(fakeApi.deviceCalls, 0);
-    expect(fakeApi.networkCalls, 0);
-    expect(fakeApi.storageCalls, 0);
-    expect(fakeApi.displayCalls, 0);
 
-    // Error on subsequent refresh keeps previously loaded data visible alongside banner.
+    // Subsequent failure keeps previously loaded battery content visible
     fakeApi.failNextBatteryCall = true;
-    await tester.tap(find.byKey(const Key('battery_section_fetch_button')));
+    await tester.tap(find.byKey(const Key('battery_page_refresh_button')));
     await tester.pumpAndSettle();
+    expect(find.textContaining('上次刷新失败'), findsOneWidget);
+    expect(find.byKey(const Key('battery_page_content')), findsOneWidget);
 
-    expect(find.byKey(const Key('battery_section_error')), findsOneWidget);
-    expect(find.byKey(const Key('battery_section_content')), findsOneWidget);
+    // Switch to Network
+    await tester.tap(find.text('网络').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('network_page_title')), findsOneWidget);
+    expect(find.text('192.168.1.8'), findsOneWidget);
+
+    // Switch to Storage
+    await tester.tap(find.text('存储').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('storage_page_title')), findsOneWidget);
+    expect(find.text('固态硬盘 (SSD)'), findsOneWidget);
+
+    // Switch to Display
+    await tester.tap(find.text('屏幕').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('display_page_title')), findsOneWidget);
+    expect(find.text('2560x1600'), findsOneWidget);
   });
 }

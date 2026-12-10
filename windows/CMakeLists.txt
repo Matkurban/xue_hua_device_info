@@ -22,8 +22,27 @@ list(APPEND PLUGIN_SOURCES
   "messages.g.h"
   "xue_hua_device_info_plugin.cpp"
   "xue_hua_device_info_plugin.h"
-  "device_info_helpers.cpp"
-  "device_info_helpers.h"
+  "models/adapter_kind.h"
+  "models/adapter_kind_result.h"
+  "models/network_candidate.h"
+  "models/network_selection.h"
+  "models/scored_network_candidate.h"
+  "helpers/string_utils.cpp"
+  "helpers/string_utils.h"
+  "helpers/network_selector.cpp"
+  "helpers/network_selector.h"
+  "helpers/storage_helper.cpp"
+  "helpers/storage_helper.h"
+  "collectors/device_info_collector.cpp"
+  "collectors/device_info_collector.h"
+  "collectors/battery_info_collector.cpp"
+  "collectors/battery_info_collector.h"
+  "collectors/network_info_collector.cpp"
+  "collectors/network_info_collector.h"
+  "collectors/storage_info_collector.cpp"
+  "collectors/storage_info_collector.h"
+  "collectors/display_info_collector.cpp"
+  "collectors/display_info_collector.h"
 )
 
 if(MSVC)
@@ -61,8 +80,9 @@ endif()
 
 # Source include directories and library dependencies. Add any plugin-specific
 # dependencies here.
-target_include_directories(${PLUGIN_NAME} INTERFACE
-  "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories(${PLUGIN_NAME}
+  INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include"
+  PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(${PLUGIN_NAME} PRIVATE flutter flutter_wrapper_plugin)
 target_link_libraries(${PLUGIN_NAME} PRIVATE iphlpapi ws2_32)
 

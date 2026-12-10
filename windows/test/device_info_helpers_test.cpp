@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
-#include "device_info_helpers.h"
+#include "helpers/network_selector.h"
+#include "helpers/storage_helper.h"
+#include "helpers/string_utils.h"
 
 namespace xue_hua_device_info {
 namespace test {
@@ -11,6 +13,18 @@ TEST(Helpers, TrimAndSanitize) {
   EXPECT_EQ(SanitizeHardwareString("System Serial Number"), "");
   EXPECT_EQ(SanitizeHardwareString("Dell Inc."), "Dell Inc.");
   EXPECT_EQ(SanitizeHardwareString("System Manufacturer"), "");
+}
+
+TEST(Helpers, FormatWindowsOsVersionDistinguishesWindows11) {
+  EXPECT_EQ(FormatWindowsOsVersion("Windows 10 Pro", "22631"),
+            "Windows 11 Pro (Build 22631)");
+  EXPECT_EQ(FormatWindowsOsVersion("Windows 10 Home", "22000"),
+            "Windows 11 Home (Build 22000)");
+  EXPECT_EQ(FormatWindowsOsVersion("Windows 10 Pro", "19045"),
+            "Windows 10 Pro (Build 19045)");
+  EXPECT_EQ(FormatWindowsOsVersion("Windows 11 Enterprise", "26100"),
+            "Windows 11 Enterprise (Build 26100)");
+  EXPECT_EQ(FormatWindowsOsVersion("Windows 10 Pro", ""), "Windows 10 Pro");
 }
 
 TEST(Helpers, Ipv4Classification) {
@@ -85,21 +99,17 @@ TEST(Helpers, SelectNetworkPrefersBestPhysical) {
   linklocal.is_up = true;
   candidates.push_back(linklocal);
 
-  // Best interface is ethernet -> use it for ip/mac/type together.
   auto sel = SelectNetwork(candidates, 12);
   EXPECT_TRUE(sel.found);
   EXPECT_EQ(sel.ipv4, "10.0.0.5");
   EXPECT_EQ(sel.mac, "11:22:33:44:55:66");
   EXPECT_EQ(sel.type, "ethernet");
 
-  // No best index: prefer physical with lowest metric (eth metric 10 < wifi 25),
-  // and never pick the virtual Hyper-V adapter even with better metric.
   sel = SelectNetwork(candidates, 0);
   EXPECT_TRUE(sel.found);
   EXPECT_EQ(sel.ipv4, "10.0.0.5");
   EXPECT_EQ(sel.type, "ethernet");
 }
-
 
 TEST(Helpers, SelectNetworkPhysicalBeatsBestVirtual) {
   std::vector<NetworkCandidate> candidates;
@@ -121,7 +131,6 @@ TEST(Helpers, SelectNetworkPhysicalBeatsBestVirtual) {
   meta.ipv4_metric = 0;
   candidates.push_back(meta);
 
-  // Best route is the Meta tunnel (index 4), but IP is fake-IP and virtual.
   auto sel = SelectNetwork(candidates, 4);
   EXPECT_TRUE(sel.found);
   EXPECT_EQ(sel.ipv4, "192.168.1.133");
@@ -144,7 +153,6 @@ TEST(Helpers, SelectNetworkNoneOrUnknown) {
 }
 
 TEST(PluginSmoke, GetDeviceInfoReturnsMap) {
-  // Kept in plugin_test; this file focuses on pure helpers.
   SUCCEED();
 }
 

@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'xue_hua_device_info'
-  s.version          = '2.1.0'
+  s.version          = '2.2.0'
   s.summary          = 'Flutter plugin for device info across platforms.'
   s.description      = <<-DESC
 Flutter plugin for device info: battery, network, storage, display, and system details.

@@ -26,8 +26,10 @@ class BatteryInfo {
 
   /// Creates a [BatteryInfo] domain model from a Pigeon [WireBatteryInfo] message.
   factory BatteryInfo.fromPigeon(WireBatteryInfo message) {
+    final hasBattery = message.hasBattery;
     final normalizedLevel =
-        message.level != null &&
+        hasBattery &&
+            message.level != null &&
             message.level! >= 0.0 &&
             message.level! <= 100.0
         ? message.level
@@ -37,18 +39,19 @@ class BatteryInfo {
         message.healthStatus != WireBatteryHealthStatus.unknown
         ? BatteryHealthStatus.fromPigeon(message.healthStatus)
         : BatteryHealthStatus.fromLabel(cleanHealth);
-    final resolvedChargingState =
-        message.chargingState != WireBatteryChargingState.unknown
+    final resolvedChargingState = !hasBattery
+        ? BatteryChargingState.unknown
+        : message.chargingState != WireBatteryChargingState.unknown
         ? BatteryChargingState.fromPigeon(message.chargingState)
         : BatteryChargingState.fromCode(null, isCharging: message.isCharging);
 
     return BatteryInfo(
       level: normalizedLevel,
-      isCharging: message.isCharging,
+      isCharging: hasBattery ? message.isCharging : null,
       chargingState: resolvedChargingState,
       healthStatus: resolvedHealthStatus,
       health: cleanHealth,
-      hasBattery: message.hasBattery || normalizedLevel != null,
+      hasBattery: hasBattery,
     );
   }
 

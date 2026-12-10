@@ -268,6 +268,23 @@ void main() {
     expect(badBattery.health, isNull);
     expect(badBattery.hasBattery, isFalse);
 
+    // When native reports hasBattery == false with residual level/charging state,
+    // BatteryInfo.fromPigeon trusts hasBattery == false and normalizes fields.
+    final noBatteryWithResidual = BatteryInfo.fromPigeon(
+      WireBatteryInfo(
+        level: 0.0,
+        isCharging: true,
+        chargingState: WireBatteryChargingState.charging,
+        healthStatus: WireBatteryHealthStatus.unknown,
+        health: null,
+        hasBattery: false,
+      ),
+    );
+    expect(noBatteryWithResidual.hasBattery, isFalse);
+    expect(noBatteryWithResidual.level, isNull);
+    expect(noBatteryWithResidual.isCharging, isNull);
+    expect(noBatteryWithResidual.chargingState, BatteryChargingState.unknown);
+
     // Network prefers resolved Wire enum over literal 'unknown' wire string.
     final wifiNet = NetworkInfo.fromPigeon(
       WireNetworkInfo(

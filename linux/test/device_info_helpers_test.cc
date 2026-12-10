@@ -7,7 +7,10 @@
 #include <string>
 #include <vector>
 
-#include "device_info_helpers.h"
+#include "helpers/battery_reader.h"
+#include "helpers/network_selector.h"
+#include "helpers/storage_resolver.h"
+#include "helpers/sysfs_reader.h"
 
 namespace xue_hua_device_info {
 namespace test {
@@ -40,6 +43,17 @@ TEST(Helpers, TrimStripsWhitespace) {
   EXPECT_EQ(Trim("  abc \r\n"), "abc");
   EXPECT_EQ(Trim("\n\n"), "");
   EXPECT_EQ(Trim(""), "");
+}
+
+TEST(Helpers, IsUsableIpv4FiltersLoopbackLinkLocalAndFakeIp) {
+  EXPECT_FALSE(IsUsableIpv4(""));
+  EXPECT_FALSE(IsUsableIpv4("127.0.0.1"));
+  EXPECT_FALSE(IsUsableIpv4("169.254.10.20"));
+  EXPECT_FALSE(IsUsableIpv4("198.18.0.1"));
+  EXPECT_FALSE(IsUsableIpv4("198.19.255.254"));
+  EXPECT_TRUE(IsUsableIpv4("192.168.1.10"));
+  EXPECT_TRUE(IsUsableIpv4("10.0.0.5"));
+  EXPECT_TRUE(IsUsableIpv4("8.8.8.8"));
 }
 
 TEST_F(FakeRootTest, ReadTrimmedFileHandlesMissingAndPlaceholders) {
@@ -151,7 +165,7 @@ TEST_F(FakeRootTest, BatteryRejectsInvalidCapacity) {
 }
 
 TEST_F(FakeRootTest, BatteryFallsThroughToNextValidEntry) {
-  Write("sys/class/power_supply/BAT0/type", "Battery\n");  // no capacity
+  Write("sys/class/power_supply/BAT0/type", "Battery\n");
   Write("sys/class/power_supply/BAT1/type", "Battery\n");
   Write("sys/class/power_supply/BAT1/capacity", "55\n");
   const BatteryReading b = ReadBattery(root_);
@@ -225,7 +239,6 @@ TEST_F(FakeRootTest, SelectNetworkDeprioritizesVirtual) {
       {"docker0", "172.17.0.1", true, false},
       {"enp1s0", "10.1.1.9", true, false},
   };
-  // Even when a virtual interface holds the default route, physical wins.
   NetworkSelection s = SelectNetwork(c, "docker0", root_);
   EXPECT_EQ(s.name, "enp1s0");
   EXPECT_EQ(s.type, "ethernet");
@@ -270,7 +283,6 @@ TEST_F(FakeRootTest, SelectNetworkIgnoresZeroMac) {
   EXPECT_EQ(s.mac, "");
 }
 
-
 TEST_F(FakeRootTest, ResolveStorageTypeFromDevSsdAndHdd) {
   Write("sys/dev/block/8:0/queue/rotational", "0\n");
   Write("sys/dev/block/8:16/queue/rotational", "1\n");
@@ -288,15 +300,11 @@ TEST_F(FakeRootTest, ResolveStorageTypeFromDevFollowsSlaves) {
 }
 
 TEST_F(FakeRootTest, ResolveStorageTypeFromDevPartitionUsesParentDev) {
-  // Partition node without its own queue; parent disk listed via ../dev.
-  // Create a real directory layout with a parent folder and a partition child
-  // so relative ".." resolves correctly on disk.
   Mkdir("sys/dev/block/disk");
   Write("sys/dev/block/disk/dev", "8:0\n");
   Write("sys/dev/block/disk/queue/rotational", "1\n");
   Mkdir("sys/dev/block/disk/part1");
   Write("sys/dev/block/disk/part1/partition", "1\n");
-  // Symlink maj:min entries like the kernel does.
   ASSERT_EQ(symlink((root_ + "/sys/dev/block/disk").c_str(),
                     (root_ + "/sys/dev/block/8:0").c_str()),
             0);
@@ -312,17 +320,26 @@ TEST_F(FakeRootTest, ClassifyBondAsEthernet) {
   EXPECT_EQ(ClassifyInterface("bond1", root_), InterfaceKind::kEthernet);
 }
 
-TEST_F(FakeRootTest, SelectNetworkDeprioritizesLinkLocal) {
+TEST_F(FakeRootTest, SelectNetworkRejectsLinkLocalAndProxyFakeIp) {
   Write("sys/class/net/eth0/address", "aa:aa:aa:aa:aa:aa\n");
-  Write("sys/class/net/eth1/address", "bb:bb:bb:bb:bb:bb\n");
+  Write("sys/class/net/tun0/address", "bb:bb:bb:bb:bb:bb\n");
+  Write("sys/class/net/eth1/address", "cc:cc:cc:cc:cc:cc\n");
   std::vector<NetworkCandidate> c = {
       {"eth0", "169.254.10.20", true, false},
+      {"tun0", "198.18.0.1", true, false},
       {"eth1", "10.0.0.5", true, false},
   };
-  NetworkSelection s = SelectNetwork(c, "", root_);
+  NetworkSelection s = SelectNetwork(c, "tun0", root_);
   ASSERT_TRUE(s.found);
   EXPECT_EQ(s.name, "eth1");
   EXPECT_EQ(s.ipv4, "10.0.0.5");
+
+  // Only link-local and fake-IP candidates -> not found.
+  std::vector<NetworkCandidate> unusable = {
+      {"eth0", "169.254.10.20", true, false},
+      {"tun0", "198.18.0.1", true, false},
+  };
+  EXPECT_FALSE(SelectNetwork(unusable, "", root_).found);
 }
 
 }  // namespace test

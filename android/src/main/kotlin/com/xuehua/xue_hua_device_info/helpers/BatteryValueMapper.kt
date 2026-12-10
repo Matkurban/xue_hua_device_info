@@ -1,12 +1,32 @@
-package com.xuehua.xue_hua_device_info
+package com.xuehua.xue_hua_device_info.helpers
 
-import java.net.Inet4Address
-import java.net.InetAddress
+import com.xuehua.xue_hua_device_info.WireBatteryChargingState
+import com.xuehua.xue_hua_device_info.WireBatteryHealthStatus
 
-/** Pure helpers for unit testing without an Android Context. */
-internal object DeviceInfoHelpers {
+/** Pure battery value sanitization and mapping helpers for unit testing. */
+internal object BatteryValueMapper {
     /** Maps BatteryManager capacity to 0-100, or null when unavailable. */
     fun sanitizeBatteryLevel(raw: Int): Double? = if (raw in 0..100) raw.toDouble() else null
+
+    /**
+     * Computes percentage (0.0..100.0) from Sticky Intent EXTRA_LEVEL and EXTRA_SCALE,
+     * returning null when invalid.
+     */
+    fun computeLevelFromIntent(rawLevel: Int, rawScale: Int): Double? {
+        if (rawLevel < 0 || rawScale <= 0) return null
+        val pct = (rawLevel * 100.0) / rawScale.toDouble()
+        return pct.coerceIn(0.0, 100.0)
+    }
+
+    /**
+     * Resolves battery level preferring BatteryManager capacity, falling back to
+     * Sticky Intent EXTRA_LEVEL / EXTRA_SCALE.
+     */
+    fun resolveBatteryLevel(
+        managerCapacity: Int,
+        intentLevel: Int,
+        intentScale: Int,
+    ): Double? = sanitizeBatteryLevel(managerCapacity) ?: computeLevelFromIntent(intentLevel, intentScale)
 
     /**
      * Maps [android.os.BatteryManager] EXTRA_HEALTH codes to Dart strings.
@@ -45,42 +65,4 @@ internal object DeviceInfoHelpers {
             5 -> WireBatteryChargingState.FULL // BATTERY_STATUS_FULL
             else -> WireBatteryChargingState.UNKNOWN
         }
-
-    /** Maps [WireNetworkConnectionType] to its canonical wire string code. */
-    fun mapNetworkType(connectionType: WireNetworkConnectionType): String =
-        when (connectionType) {
-            WireNetworkConnectionType.WIFI -> "wifi"
-            WireNetworkConnectionType.ETHERNET -> "ethernet"
-            WireNetworkConnectionType.CELLULAR -> "cellular"
-            WireNetworkConnectionType.VPN -> "vpn"
-            WireNetworkConnectionType.LOOPBACK -> "loopback"
-            WireNetworkConnectionType.NONE -> "none"
-            WireNetworkConnectionType.UNKNOWN -> "unknown"
-        }
-
-    /**
-     * True for a unicast IPv4 that is usable as a local interface address:
-     * not loopback, not link-local (`169.254/16`), not Clash-style fake-IP
-     * (`198.18.0.0/15`).
-     */
-    fun isUsableIpv4(address: InetAddress?): Boolean {
-        if (address == null || address !is Inet4Address) return false
-        if (address.isLoopbackAddress || address.isAnyLocalAddress) return false
-        if (address.isLinkLocalAddress) return false
-        val bytes = address.address ?: return false
-        if (bytes.size != 4) return false
-        // RFC 2544 benchmarking range used by Clash Meta / similar local proxies.
-        val b0 = bytes[0].toInt() and 0xff
-        val b1 = bytes[1].toInt() and 0xff
-        if (b0 == 198 && (b1 and 0xfe) == 18) return false // 198.18.0.0/15
-        return true
-    }
-
-    /** Prefer site-local (RFC 1918) among usable candidates; keep first otherwise. */
-    fun pickPreferredIpv4(candidates: List<InetAddress>): String? {
-        val usable = candidates.filter { isUsableIpv4(it) }
-        if (usable.isEmpty()) return null
-        val siteLocal = usable.firstOrNull { it.isSiteLocalAddress }
-        return (siteLocal ?: usable.first()).hostAddress
-    }
 }
